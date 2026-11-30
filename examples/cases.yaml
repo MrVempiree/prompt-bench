@@ -1,0 +1,53 @@
+# Example case file for prompt-bench.
+# Runs fully offline with the mock provider — no API key, no network.
+# Usage: prompt-bench run examples/cases.yaml
+
+provider: mock
+
+cases:
+  - id: greeting
+    prompt: "Say hello to {name}."
+    variables:
+      name: Ada
+    mock_response: "Hello, Ada! Nice to meet you."
+    scorers:
+      - type: contains
+        value: "Ada"
+      - type: length
+        min: 5
+        max: 200
+
+  - id: json_answer
+    prompt: "What is the capital of France? Reply with JSON only, like {\"capital\": \"...\"}."
+    mock_response: |
+      {"capital": "Paris", "country": "France"}
+    scorers:
+      - type: json_valid
+      - type: contains
+        value: "Paris"
+
+  - id: summarise_python
+    prompt: "Summarise Python in one sentence."
+    mock_response: "Python is a programming language used for web development, data science, and automation."
+    scorers:
+      - type: keyword_coverage
+        keywords: ["Python", "programming", "automation"]
+        threshold: 1.0
+      - type: forbidden
+        phrases: ["As an AI", "I cannot"]
+
+  - id: exact_maths
+    prompt: "What is 6 times 7? Reply with just the number."
+    mock_response: "42"
+    scorers:
+      - type: exact
+        expected: "42"
+      - type: regex
+        pattern: "^\\d+$"
+
+  - id: default_mock_reply
+    prompt: "Say hello."
+    # No mock_response: the mock provider returns a fixed canned reply.
+    scorers:
+      - type: contains
+        value: "Mock response"
