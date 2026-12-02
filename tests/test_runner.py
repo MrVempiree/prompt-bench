@@ -103,6 +103,51 @@ class TestRunner(unittest.TestCase):
         self.assertFalse(run.results[0].passed)
         self.assertIn("unknown scorer", run.results[0].error)
 
+    def test_provider_returning_none_marks_case_failed_not_crash(self):
+        """A provider returning None (e.g. a tool-call-only chat reply
+        with a null content field) used to crash the whole run with
+        TypeError inside the scorer. The case fails with a clear error
+        and the remaining cases still run."""
+
+        class FlakyProvider:
+            def __init__(self):
+                self.calls = 0
+
+            def generate(self, prompt, case):
+                self.calls += 1
+                return None if self.calls == 1 else "hello world"
+
+        suite = self._suite([
+            Case(id="a", prompt="hi",
+                 scorers=[{"type": "contains", "value": "x"}]),
+            Case(id="b", prompt="hi",
+                 scorers=[{"type": "contains", "value": "world"}]),
+        ])
+        run = run_suite(suite, FlakyProvider())
+        self.assertEqual(run.total, 2)
+        self.assertFalse(run.results[0].passed)
+        self.assertIn("non-string", run.results[0].error)
+        self.assertIn("NoneType", run.results[0].error)
+        self.assertTrue(run.results[1].passed)
+
+    def test_provider_returning_dict_is_not_silently_mis_scored(self):
+        """A dict output used to be scored by key membership (``in`` on
+        a dict tests keys, not text), so a case could fail for the wrong
+        reason. It is a case error now."""
+
+        class DictProvider:
+            def generate(self, prompt, case):
+                return {"text": "hello"}
+
+        suite = self._suite([
+            Case(id="a", prompt="hi",
+                 scorers=[{"type": "contains", "value": "hello"}]),
+        ])
+        run = run_suite(suite, DictProvider())
+        self.assertFalse(run.results[0].passed)
+        self.assertIn("non-string", run.results[0].error)
+        self.assertIn("dict", run.results[0].error)
+
     def test_template_variables_rendered_before_provider(self):
         seen = {}
 

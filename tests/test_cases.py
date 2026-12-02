@@ -55,6 +55,42 @@ cases:
         suite = load_suite(path)
         self.assertEqual(suite.cases[0].prompt, "Line one.\nLine two.\n")
 
+    def test_double_quoted_unicode_is_preserved(self):
+        # Double-quoted scalars used to round-trip through
+        # ``unicode_escape``, mangling every non-ASCII character
+        # ("café" became "cafÃ©").
+        path = _write_tmp(self.tmp.name, "cases.yaml",
+                          'provider: mock\ncases:\n'
+                          '  - id: uni\n'
+                          '    prompt: "café ☕"\n'
+                          '    scorers:\n'
+                          '      - type: length\n'
+                          '        min: 1\n')
+        suite = load_suite(path)
+        self.assertEqual(suite.cases[0].prompt, "café ☕")
+
+    def test_double_quoted_escapes_still_expand(self):
+        path = _write_tmp(self.tmp.name, "cases.yaml",
+                          'provider: mock\ncases:\n'
+                          '  - id: esc\n'
+                          '    prompt: "tab\\tnl\\nend"\n'
+                          '    scorers:\n'
+                          '      - type: length\n'
+                          '        min: 1\n')
+        suite = load_suite(path)
+        self.assertEqual(suite.cases[0].prompt, "tab\tnl\nend")
+
+    def test_double_quoted_unicode_escapes(self):
+        path = _write_tmp(self.tmp.name, "cases.yaml",
+                          'provider: mock\ncases:\n'
+                          '  - id: uesc\n'
+                          '    prompt: "\\u00e9\\U0001F600"\n'
+                          '    scorers:\n'
+                          '      - type: length\n'
+                          '        min: 1\n')
+        suite = load_suite(path)
+        self.assertEqual(suite.cases[0].prompt, "é😀")
+
     def test_flow_list_scorers(self):
         path = _write_tmp(self.tmp.name, "cases.yaml", """
 provider: mock

@@ -118,6 +118,20 @@ class TestLength(unittest.TestCase):
         with self.assertRaises(ValueError):
             score_length("hello", {})
 
+    def test_string_min_rejected(self):
+        # A quoted "5" in a case file used to raise TypeError mid-run.
+        with self.assertRaises(ValueError):
+            score_length("hello", {"min": "5"})
+
+    def test_string_max_rejected(self):
+        with self.assertRaises(ValueError):
+            score_length("hello", {"max": "5"})
+
+    def test_bool_bound_rejected(self):
+        # `min: true` silently compared against 1 (bool is an int).
+        with self.assertRaises(ValueError):
+            score_length("hello", {"min": True})
+
 
 class TestForbidden(unittest.TestCase):
     def test_pass(self):

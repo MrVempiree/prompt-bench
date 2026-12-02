@@ -14,6 +14,8 @@ subset above raises :class:`YamlLiteError` with a line number.
 
 from __future__ import annotations
 
+import re
+
 
 class YamlLiteError(ValueError):
     """Raised when the input is outside the supported YAML subset."""
@@ -32,6 +34,43 @@ def _strip_comment(line: str) -> str:
             if i == 0 or line[i - 1] in " \t":
                 return line[:i].rstrip()
     return line.rstrip()
+
+
+# Escapes a double-quoted YAML scalar may carry (YAML spec section 5.7).
+_DOUBLE_QUOTE_ESCAPES = {
+    "0": "\0", "a": "\a", "b": "\b", "t": "\t", "n": "\n",
+    "v": "\v", "f": "\f", "r": "\r", "e": "\x1b",
+    '"': '"', "\\": "\\", "/": "/",
+    "N": "\x85", "_": "\xa0", "L": "\u2028", "P": "\u2029",
+}
+
+_ESCAPE_RE = re.compile(
+    r"\\(?:(?P<simple>[0abtnvfre\"\\/N_LP])"
+    r"|x(?P<hex2>[0-9A-Fa-f]{2})"
+    r"|u(?P<hex4>[0-9A-Fa-f]{4})"
+    r"|U(?P<hex8>[0-9A-Fa-f]{8}))"
+)
+
+
+def _unescape_double_quoted(text: str) -> str:
+    """Expand backslash escapes in a double-quoted scalar.
+
+    The old implementation round-tripped through ``unicode_escape``,
+    which mangled every non-ASCII character (``"café"`` became
+    ``"cafÃ©"``). Only recognised escapes are expanded; anything else
+    (including a stray backslash) is left untouched, and non-ASCII
+    characters pass through unchanged.
+    """
+
+    def _replace(match: re.Match) -> str:
+        if match.group("simple") is not None:
+            return _DOUBLE_QUOTE_ESCAPES[match.group("simple")]
+        for group in ("hex2", "hex4", "hex8"):
+            if match.group(group) is not None:
+                return chr(int(match.group(group), 16))
+        return match.group(0)
+
+    return _ESCAPE_RE.sub(_replace, text)
 
 
 def _parse_scalar(text: str):
@@ -57,7 +96,7 @@ def _parse_scalar(text: str):
             result[_parse_scalar(key)] = _parse_scalar(value)
         return result
     if len(text) >= 2 and text[0] == text[-1] == '"':
-        return bytes(text[1:-1], "utf-8").decode("unicode_escape")
+        return _unescape_double_quoted(text[1:-1])
     if len(text) >= 2 and text[0] == text[-1] == "'":
         return text[1:-1].replace("''", "'")
     try:

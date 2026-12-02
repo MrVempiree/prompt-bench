@@ -91,6 +91,17 @@ def _run_case(case: Case, provider) -> CaseResult:
     except Exception as exc:  # provider bugs must not kill the whole run
         return CaseResult(case.id, prompt, "", False, 0.0, [], error=f"provider error: {exc}")
 
+    if not isinstance(output, str):
+        # A provider returning None (e.g. a tool-call-only chat reply
+        # with a null content field) or a dict used to crash the run
+        # with TypeError inside a scorer -- or, for a dict, be silently
+        # mis-scored (``in`` on a dict tests keys, not text). The case
+        # fails with a clear error and the run continues.
+        return CaseResult(
+            case.id, prompt, "", False, 0.0, [],
+            error=f"provider returned non-string output ({type(output).__name__})",
+        )
+
     scores: list[ScoreResult] = []
     try:
         for scorer_config in case.scorers:

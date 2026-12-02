@@ -149,6 +149,16 @@ def score_length(output: str, config: dict) -> ScoreResult:
     length = len(output)
     minimum = config.get("min")
     maximum = config.get("max")
+    for name, bound in (("min", minimum), ("max", maximum)):
+        if bound is not None and (
+            isinstance(bound, bool) or not isinstance(bound, (int, float))
+        ):
+            # A quoted "5" in a case file, or a stray `true`, used to
+            # raise TypeError mid-run (or, for a bool, silently compare
+            # against 1). Reject it up front as a config error instead.
+            raise ValueError(
+                f"length scorer '{name}' must be a number, got {bound!r}"
+            )
     if minimum is not None and length < minimum:
         return ScoreResult("length", False, 0.0, f"length {length} is below minimum {minimum}")
     if maximum is not None and length > maximum:
