@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import re
+import signal
+import threading
 from dataclasses import dataclass
 
 
@@ -57,15 +59,73 @@ def score_contains(output: str, config: dict) -> ScoreResult:
     )
 
 
+class _RegexTimeout(Exception):
+    """Raised by the SIGALRM handler when a regex search runs too long."""
+
+
+# Sentinel returned by _timed_search when the pattern times out.
+_TIMED_OUT = object()
+
+
+def _timed_search(compiled, output: str, timeout: float):
+    """Run ``compiled.search(output)`` bounded by *timeout* seconds.
+
+    Python's ``re`` has no timeout, and a catastrophic pattern (e.g.
+    ``(a+)+$`` on a long string) can hang the whole run -- a ReDoS via a
+    case file. A worker thread cannot bound it: the regex engine holds
+    the GIL without yielding, so ``Thread.join(timeout)`` blocks until
+    the match finishes (verified: ``join(0.1)`` took the full ~5 s).
+    Instead, on Unix in the main thread, a ``SIGALRM`` timer interrupts
+    the match -- the ``re`` engine checks signals periodically, so the
+    alarm fires inside the search (verified: interrupted at ~0.1 s).
+    Where signals are unavailable (a non-main thread, or Windows, which
+    has no ``setitimer``), the search runs unguarded; the previous
+    handler and timer are restored afterwards either way.
+    """
+    if (threading.current_thread() is threading.main_thread()
+            and hasattr(signal, "setitimer")):
+        def _handler(signum, frame):
+            raise _RegexTimeout()
+
+        old_handler = signal.signal(signal.SIGALRM, _handler)
+        old_timer = signal.getitimer(signal.ITIMER_REAL)
+        try:
+            signal.setitimer(signal.ITIMER_REAL, timeout)
+            return compiled.search(output)
+        except _RegexTimeout:
+            return _TIMED_OUT
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, old_handler)
+            if old_timer[0] > 0:
+                signal.setitimer(signal.ITIMER_REAL, old_timer[0], old_timer[1])
+    return compiled.search(output)
+
+
 def score_regex(output: str, config: dict) -> ScoreResult:
-    """Passes when ``pattern`` (a regular expression) matches the output."""
+    """Passes when ``pattern`` (a regular expression) matches the output.
+
+    ``timeout`` (seconds, default 2) bounds the match: a pattern that
+    does not finish in time fails the case with a timeout detail instead
+    of hanging the run (see ``_timed_search``). The bound uses SIGALRM,
+    so it only applies on Unix in the main thread; elsewhere the search
+    runs unguarded.
+    """
     _require(config, "pattern")
     pattern = str(config["pattern"])
+    timeout = config.get("timeout", 2)
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("regex scorer 'timeout' must be a positive number of seconds")
     try:
         compiled = re.compile(pattern)
     except re.error as exc:
         raise ValueError(f"invalid regex pattern {pattern!r}: {exc}") from exc
-    match = compiled.search(output)
+    match = _timed_search(compiled, output, timeout)
+    if match is _TIMED_OUT:
+        return ScoreResult(
+            "regex", False, 0.0,
+            f"pattern {pattern!r} timed out after {timeout}s (possible ReDoS)",
+        )
     passed = match is not None
     return ScoreResult(
         "regex", passed, 1.0 if passed else 0.0,

@@ -6,8 +6,9 @@
 - ``OpenAICompatibleProvider`` — POSTs to any OpenAI-compatible
   ``/chat/completions`` endpoint (OpenAI, Ollama, LM Studio, …) using only
   ``urllib`` from the standard library. The API key comes from the
-  ``PROMPT_BENCH_API_KEY`` (or ``OPENAI_API_KEY``) environment variable or
-  the ``--api-key`` CLI flag — never from a case file.
+  ``PROMPT_BENCH_API_KEY`` (or ``OPENAI_API_KEY``) environment variable
+  only -- there is no CLI flag for it, because a key on the command line
+  lands in shell history. Never from a case file.
 """
 
 from __future__ import annotations
@@ -51,8 +52,8 @@ class OpenAICompatibleProvider:
         self.api_key = api_key or os.environ.get("PROMPT_BENCH_API_KEY") or os.environ.get("OPENAI_API_KEY")
         if not self.api_key:
             raise ProviderError(
-                "no API key: set PROMPT_BENCH_API_KEY (or OPENAI_API_KEY) "
-                "or pass --api-key; never put keys in case files"
+                "no API key: set PROMPT_BENCH_API_KEY (or OPENAI_API_KEY); "
+                "never put keys in case files"
             )
         self.timeout = timeout
 

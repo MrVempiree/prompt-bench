@@ -187,6 +187,30 @@ class TestBaseline(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_baseline(str(Path(self.tmp.name) / "missing.json"))
 
+    def test_diff_tolerates_malformed_baseline_entries(self):
+        # A baseline is user-editable JSON; one bad entry must not kill
+        # the run. {"x": true} used to raise AttributeError on .get().
+        run = self._run({"x": True, "y": True, "z": True})
+        diff = diff_baseline({
+            "x": True,                                    # not a dict
+            "y": {"passed": "yes", "score": 1.0},          # non-bool passed
+            "z": {"passed": True, "score": "high"},        # non-numeric score
+            "gone": 42,                                    # baseline-only, not a dict
+        }, run)
+        by_id = {entry["id"]: entry for entry in diff}
+        self.assertEqual(by_id["x"]["status"], "new")
+        self.assertIsNone(by_id["x"]["was_passed"])
+        self.assertIsNone(by_id["x"]["was_score"])
+        self.assertEqual(by_id["y"]["status"], "new")
+        self.assertIsNone(by_id["y"]["was_passed"])
+        self.assertEqual(by_id["z"]["status"], "pass")
+        self.assertTrue(by_id["z"]["was_passed"])
+        self.assertIsNone(by_id["z"]["was_score"])
+        self.assertEqual(by_id["gone"]["status"], "missing")
+        self.assertIsNone(by_id["gone"]["was_passed"])
+        self.assertIsNone(by_id["gone"]["was_score"])
+        self.assertFalse(has_regression(diff))
+
 
 if __name__ == "__main__":
     unittest.main()

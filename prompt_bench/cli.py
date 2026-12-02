@@ -34,8 +34,6 @@ def _build_parser() -> argparse.ArgumentParser:
                      help="Provider to use (mock, openai). Defaults to the case file's provider.")
     run.add_argument("--model", default=None, help="Model name (openai provider).")
     run.add_argument("--base-url", default=None, help="Base URL for OpenAI-compatible APIs.")
-    run.add_argument("--api-key", default=None,
-                     help="API key (prefer PROMPT_BENCH_API_KEY env var; never put keys in case files).")
     run.add_argument("--baseline", default=None, help="Baseline JSON file to diff against.")
     run.add_argument("--save-baseline", action="store_true",
                      help="Write the current run as the baseline (use with --baseline).")
@@ -56,9 +54,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     provider_name = args.provider or suite.provider
     try:
+        # No --api-key flag: the key comes from the environment only (see
+        # providers.py) -- a key on the command line lands in shell
+        # history and process listings.
         provider = build_provider(provider_name, model=args.model or suite.model,
-                                  base_url=args.base_url or suite.base_url,
-                                  api_key=args.api_key)
+                                  base_url=args.base_url or suite.base_url)
     except ProviderError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

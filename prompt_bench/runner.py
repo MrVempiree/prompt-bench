@@ -131,30 +131,49 @@ def load_baseline(path: str) -> dict:
     return data
 
 
+def _previous_entry(previous) -> tuple:
+    """Normalize one baseline entry, tolerating malformed data.
+
+    A baseline is user-editable JSON, so one bad entry must not kill the
+    whole diff (``{"x": true}`` used to raise ``AttributeError`` on
+    ``.get()``). A non-dict entry, a non-bool ``passed`` or a non-numeric
+    ``score`` is treated as absent -- ``(None, None)`` -- so the case is
+    reported ``new`` (or ``missing``) instead of crashing the run.
+    """
+    if not isinstance(previous, dict):
+        return None, None
+    was_passed = previous.get("passed")
+    if not isinstance(was_passed, bool):
+        was_passed = None
+    was_score = previous.get("score")
+    if isinstance(was_score, bool) or not isinstance(was_score, (int, float)):
+        was_score = None
+    return was_passed, was_score
+
+
 def diff_baseline(baseline: dict, run: RunResult) -> list:
     """Compare a run against a baseline; one entry per current/baseline case.
 
     Entry: {"id", "status", "was_passed", "passed", "was_score", "score"}.
     Status is one of: pass, fail, regression, improvement, new, missing.
+    A baseline entry with no usable history (malformed, or ``passed``
+    missing) compares as "new", never as a regression or improvement.
     """
     entries = []
     current_ids = {r.case_id for r in run.results}
     for result in run.results:
         previous = baseline.get(result.case_id)
-        if previous is None:
+        was_passed, was_score = _previous_entry(previous)
+        if previous is None or was_passed is None:
             status = "new"
-            was_passed, was_score = None, None
+        elif was_passed and not result.passed:
+            status = "regression"
+        elif not was_passed and result.passed:
+            status = "improvement"
+        elif result.passed:
+            status = "pass"
         else:
-            was_passed = bool(previous.get("passed"))
-            was_score = previous.get("score")
-            if was_passed and not result.passed:
-                status = "regression"
-            elif not was_passed and result.passed:
-                status = "improvement"
-            elif result.passed:
-                status = "pass"
-            else:
-                status = "fail"
+            status = "fail"
         entries.append({
             "id": result.case_id, "status": status,
             "was_passed": was_passed, "passed": result.passed,
@@ -162,11 +181,11 @@ def diff_baseline(baseline: dict, run: RunResult) -> list:
         })
     for case_id in sorted(baseline):
         if case_id not in current_ids:
-            previous = baseline[case_id]
+            was_passed, was_score = _previous_entry(baseline[case_id])
             entries.append({
                 "id": case_id, "status": "missing",
-                "was_passed": bool(previous.get("passed")), "passed": None,
-                "was_score": previous.get("score"), "score": None,
+                "was_passed": was_passed, "passed": None,
+                "was_score": was_score, "score": None,
             })
     return entries
 

@@ -67,6 +67,26 @@ class TestRegex(unittest.TestCase):
         with self.assertRaises(ValueError):
             score_regex("x", {"pattern": "([unclosed"})
 
+    def test_catastrophic_pattern_times_out_instead_of_hanging(self):
+        # (a+)+$ on 25 a's + 'b' backtracks exponentially -- without a
+        # timeout this hangs the whole run (ReDoS via a case file).
+        import time
+
+        start = time.monotonic()
+        result = score_regex("a" * 25 + "b", {"pattern": r"(a+)+$", "timeout": 0.1})
+        elapsed = time.monotonic() - start
+        self.assertFalse(result.passed)
+        self.assertIn("timed out", result.detail)
+        self.assertLess(elapsed, 5)
+
+    def test_bad_timeout_rejected(self):
+        with self.assertRaises(ValueError):
+            score_regex("x", {"pattern": r"x", "timeout": 0})
+        with self.assertRaises(ValueError):
+            score_regex("x", {"pattern": r"x", "timeout": -1})
+        with self.assertRaises(ValueError):
+            score_regex("x", {"pattern": r"x", "timeout": "fast"})
+
 
 class TestJsonValid(unittest.TestCase):
     def test_pass(self):

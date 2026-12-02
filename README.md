@@ -65,7 +65,7 @@ export PROMPT_BENCH_API_KEY="sk-..."
 prompt-bench run cases.yaml --provider openai --model gpt-4o-mini
 ```
 
-`--base-url` points at any OpenAI-compatible endpoint (e.g. `http://localhost:11434/v1` for Ollama). Never put API keys in case files — the key is read from `PROMPT_BENCH_API_KEY` (or `OPENAI_API_KEY`) or the `--api-key` flag only.
+`--base-url` points at any OpenAI-compatible endpoint (e.g. `http://localhost:11434/v1` for Ollama). Never put API keys in case files — the key is read from `PROMPT_BENCH_API_KEY` (or `OPENAI_API_KEY`) only; there is no `--api-key` flag, because a key on the command line lands in shell history.
 
 ## Case-file format
 
@@ -96,7 +96,7 @@ Case files can be YAML (`.yaml`/`.yml`) or JSON (`.json`). `{variable}` placehol
 | --- | --- | --- |
 | `exact` | `expected`, `case_sensitive` (default `true`) | Output must equal `expected` exactly (after stripping) |
 | `contains` | `value`, `case_sensitive` | `value` must appear in the output |
-| `regex` | `pattern` | `pattern` must match the output |
+| `regex` | `pattern`, `timeout` (seconds, default `2`) | `pattern` must match the output; a pattern that does not finish within `timeout` fails the case instead of hanging the run |
 | `json_valid` | — | Output must parse as valid JSON |
 | `length` | `min` and/or `max` | Output length (characters) must be within bounds |
 | `forbidden` | `phrases`, `case_sensitive` | None of `phrases` may appear in the output |
@@ -123,7 +123,7 @@ tests/          # unittest suites
 
 ## Verified status
 
-- **75 tests, 75 passing** — `python3 -m unittest discover` — verified 2026-11-30 (Python 3.12.3).
+- **80 tests, 80 passing** — `python3 -m pytest -q` — verified 2026-12-02 (Python 3.12.3).
 - Example suites pass end to end offline: `examples/cases.yaml` 5/5, `examples/cases.json` 2/2; baseline save → diff → regression exit code verified.
 - No stars, users, or usage numbers are claimed anywhere in this repo — it is a new project.
 
